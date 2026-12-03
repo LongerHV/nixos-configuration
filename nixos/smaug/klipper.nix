@@ -14,33 +14,57 @@ let
   };
   # Must match CONFIG_SERIAL_BAUD of both katapult and ./config
   baud = "250000";
-  # Flash the MCU firmware built from ./config via the katapult bootloader.
-  # Usage: klipper-flash-mcu [path/to/klipper.bin]
-  klipperFlashMcu = pkgs.writeShellApplication {
-    name = "klipper-flash-mcu";
+  # BTT EBB36 Gen2 toolhead board on native USB. The serial number is the
+  # STM32 chip id, shared by klipper and katapult.
+  ebb36Id = "stm32g0b1xx_300008001551343532373533";
+  ebb36Serial = "/dev/serial/by-id/usb-Klipper_${ebb36Id}-if00";
+  ebb36KatapultSerial = "/dev/serial/by-id/usb-katapult_${ebb36Id}-if00";
+
+  # Flash firmware built by services.klipper.firmwares.<mcu> via katapult,
+  # stopping klipper for the duration.
+  # Usage: klipper-flash-<mcu> [path/to/klipper.bin]
+  mkKlipperFlash = mcu: flashCommands: pkgs.writeShellApplication {
+    name = "klipper-flash-${mcu}";
     runtimeInputs = [ pkgs.katapult-flashtool pkgs.systemd ];
     text = ''
       if [ "$EUID" -ne 0 ]; then
         exec sudo "$0" "$@"
       fi
-      firmware="''${1:-${config.services.klipper.firmwares.mcu.package}/klipper.bin}"
+      firmware="''${1:-${config.services.klipper.firmwares.${mcu}.package}/klipper.bin}"
       [ -f "$firmware" ] || { echo "firmware not found: $firmware" >&2; exit 1; }
 
       echo "Stopping klipper"
       systemctl stop klipper.service
       trap 'echo "Starting klipper"; systemctl start klipper.service' EXIT
 
-      echo "Requesting katapult bootloader"
-      katapult-flashtool -d ${serial} -b ${baud} -r
-      echo "Flashing $firmware"
-      katapult-flashtool -d ${serial} -b ${baud} -f "$firmware"
+      ${flashCommands}
     '';
   };
+  # Ender 3 V2 mainboard: UART behind a CH340, so the bootloader has to be
+  # requested explicitly before flashing.
+  klipperFlashMcu = mkKlipperFlash "mcu" ''
+    echo "Requesting katapult bootloader"
+    katapult-flashtool -d ${serial} -b ${baud} -r
+    echo "Flashing $firmware"
+    katapult-flashtool -d ${serial} -b ${baud} -f "$firmware"
+  '';
+  # EBB36: flashtool requests the bootloader itself over USB. If the board
+  # already sits in katapult (e.g. double-clicked RESET), flash it there.
+  klipperFlashEbb36 = mkKlipperFlash "ebb36" ''
+    dev=${ebb36Serial}
+    [ -e "$dev" ] || dev=${ebb36KatapultSerial}
+    echo "Flashing $firmware via $dev"
+    katapult-flashtool -d "$dev" -f "$firmware"
+  '';
 in
 {
   security.polkit.enable = true;
   # Flash klipper over USB through the katapult bootloader (see README.md)
-  environment.systemPackages = [ pkgs.katapult-flashtool klipperFlashMcu ];
+  environment.systemPackages = [
+    pkgs.katapult-flashtool
+    klipperFlashMcu
+    klipperFlashEbb36
+  ];
   networking.firewall.allowedTCPPorts = [ 80 config.services.moonraker.port ];
   # Klipper exporter: probes moonraker on localhost (a trusted client, no API key),
   # scraped by prometheus on nasgul over nebula
@@ -96,6 +120,11 @@ in
         enable = true;
         configFile = ./config;
         inherit serial;
+      };
+      firmwares.ebb36 = {
+        enable = true;
+        configFile = ./config-ebb36;
+        serial = ebb36Serial;
       };
       mutableConfig = true;
       configDir = config.services.moonraker.stateDir + "/config";

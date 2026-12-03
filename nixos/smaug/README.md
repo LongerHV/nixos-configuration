@@ -30,6 +30,22 @@ any code runs. Then `stm32f1x mass_erase 0` and
 `flash write_image katapult.bin 0x08000000 bin`. If no valid klipper image is
 present, katapult stays in bootloader mode and accepts `flashtool.py -f`.
 
+## Toolhead: BTT EBB36 Gen2
+
+STM32G0B1CBT6 (8 MHz crystal) on native USB (PA11/PA12). Katapult (USB, 8KiB,
+double-click RESET enters the bootloader) replaced the factory klipper image;
+klipper is built from `./config-ebb36` with the same 8KiB offset.
+
+```bash
+klipper-flash-ebb36            # flashes firmwares.ebb36 and restarts klipper
+```
+
+klipper: `/dev/serial/by-id/usb-Klipper_stm32g0b1xx_300008001551343532373533-if00`,
+katapult: `/dev/serial/by-id/usb-katapult_stm32g0b1xx_300008001551343532373533-if00`.
+
+Recovery: hold BOOT, press RESET to enter the STM32 ROM DFU (`0483:df11`), then
+`dfu-util -a 0 -s 0x08000000:mass-erase:force:leave -D katapult.bin`.
+
 ## Thanks
 
 - [Awesome article by Van Tuan Vo](https://medium.com/@vtuan10/using-nixos-for-3d-printing-4f5ba1c11db2)
