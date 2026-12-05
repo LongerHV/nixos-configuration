@@ -1,0 +1,76 @@
+diff -ruN a/collector/printer_object.go b/collector/printer_object.go
+--- a/collector/printer_object.go	2026-12-05 20:15:12.263090604 +0100
++++ b/collector/printer_object.go	2026-12-05 20:19:33.454860278 +0100
+@@ -139,9 +139,27 @@
+ 	TotalDuration float64 `json:"total_duration"`
+ 	PrintDuration float64 `json:"print_duration"`
+ 	FilamentUsed  float64 `json:"filament_used"`
++	State         string  `json:"state"`
+ }
+ 
+-const printStatsQuery = "print_stats=total_duration,print_duration,filament_used"
++const printStatsQuery = "print_stats=total_duration,print_duration,filament_used,state"
++
++// Every state Klipper reports in print_stats.state
++var printStates = []string{"standby", "printing", "paused", "complete", "cancelled", "error"}
++
++// One value per known state, 1 for the current one. No series when the state is
++// unknown (e.g. klippy disconnected), rather than claiming a state.
++func printStateValues(state string) map[string]float64 {
++	values := map[string]float64{}
++	if state == "" {
++		return values
++	}
++	for _, s := range printStates {
++		values[s] = 0
++	}
++	values[state] = 1
++	return values
++}
+ 
+ type PrinterObjectDisplayStatus struct {
+ 	Progress float64 `json:"progress"`
+@@ -779,6 +797,12 @@
+ 		prometheus.NewDesc("klipper_print_filament_used", "The amount of filament used during the current print (in mm)..", nil, nil),
+ 		prometheus.CounterValue,
+ 		result.Result.Status.PrintStats.FilamentUsed)
++	for state, value := range printStateValues(result.Result.Status.PrintStats.State) {
++		ch <- prometheus.MustNewConstMetric(
++			prometheus.NewDesc("klipper_print_state", "1 for the current print_stats state, 0 for the others.", nil, prometheus.Labels{"state": state}),
++			prometheus.GaugeValue,
++			value)
++	}
+ 
+ 	// display_status
+ 	ch <- prometheus.MustNewConstMetric(
+diff -ruN a/collector/print_state_test.go b/collector/print_state_test.go
+--- a/collector/print_state_test.go	1970-01-01 01:00:00.000000000 +0100
++++ b/collector/print_state_test.go	2026-12-05 20:15:16.183749368 +0100
+@@ -0,0 +1,27 @@
++package collector
++
++import "testing"
++
++func TestPrintStateValues(t *testing.T) {
++	got := printStateValues("error")
++	want := map[string]float64{
++		"standby": 0, "printing": 0, "paused": 0,
++		"complete": 0, "cancelled": 0, "error": 1,
++	}
++	if len(got) != len(want) {
++		t.Fatalf("got %d states, want %d: %v", len(got), len(want), got)
++	}
++	for state, value := range want {
++		if got[state] != value {
++			t.Errorf("state %q = %v, want %v", state, got[state], value)
++		}
++	}
++}
++
++// klippy disconnected: moonraker returns no state, so export nothing
++// rather than claiming a state.
++func TestPrintStateValuesEmpty(t *testing.T) {
++	if got := printStateValues(""); len(got) != 0 {
++		t.Errorf("got %v, want no series", got)
++	}
++}
