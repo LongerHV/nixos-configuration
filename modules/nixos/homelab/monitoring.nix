@@ -4,6 +4,16 @@ let
   hl = config.homelab;
   cfg = hl.monitoring;
   inherit (config.services) prometheus grafana;
+  inherit (hl) alerting;
+
+  rulesFile = pkgs.writeText "homelab-alerts.json" (builtins.toJSON
+    (import ./alerting/rules.nix { inherit lib; inherit (alerting) alwaysOnHosts; }));
+  rulesTest = pkgs.runCommand "homelab-alert-rules-test"
+    { nativeBuildInputs = [ pkgs.prometheus.cli ]; } ''
+    promtool test rules ${pkgs.writeText "homelab-alerts-test.json"
+      (builtins.toJSON (import ./alerting/rules-test.nix { inherit rulesFile; }))}
+    touch $out
+  '';
 in
 {
   options.homelab.monitoring = with lib; {
@@ -11,11 +21,16 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    system.checks = lib.optional alerting.enable rulesTest;
+
     homelab = {
       traefik = {
         enable = true;
         services.grafana = { port = grafana.settings.server.http_port; };
-        services.prometheus = { inherit (prometheus) port; };
+        services.prometheus = {
+          host = hl.nebula.address;
+          inherit (prometheus) port;
+        };
       };
     };
     services = {
@@ -65,7 +80,7 @@ in
             type = "prometheus";
             uid = "PBFA97CFB590B2093";
             access = "proxy";
-            url = "http://localhost:${builtins.toString prometheus.port}";
+            url = "http://${prometheus.listenAddress}:${builtins.toString prometheus.port}";
             isDefault = true;
             version = 2;
             editable = false;
@@ -86,9 +101,25 @@ in
       };
       prometheus = {
         enable = true;
-        listenAddress = "127.0.0.1";
+        # On nebula so angmar's watchdog Prometheus can scrape it
+        listenAddress = hl.nebula.address;
         retentionTime = "30d";
+        ruleFiles = lib.optional alerting.enable rulesFile;
+        alertmanagers = lib.optional alerting.enable {
+          static_configs = [{ targets = alerting.alertmanagerTargets; }];
+        };
       };
+      nebula.networks.homelab.firewall.inbound = [
+        { inherit (prometheus) port; proto = "tcp"; host = "angmar"; }
+      ];
+    };
+
+    networking.firewall.interfaces."nebula.homelab".allowedTCPPorts = [ prometheus.port ];
+
+    # Binds to the nebula address, which only exists once the tunnel is up
+    systemd.services.prometheus = {
+      after = [ "nebula@homelab.service" ];
+      wants = [ "nebula@homelab.service" ];
     };
     networking.hosts."127.0.0.1" = map (subdomain: "${subdomain}.${hl.domain}") [
       "traefik-metrics"

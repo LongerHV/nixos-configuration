@@ -14,6 +14,15 @@ in
 {
   services.prometheus.scrapeConfigs = [
     {
+      job_name = "alertmanager";
+      static_configs = [{ targets = config.homelab.alerting.alertmanagerTargets; }];
+    }
+    {
+      # Watchdog Prometheus on angmar, which in turn watches this one
+      job_name = "prometheus-angmar";
+      static_configs = [{ targets = [ "${config.homelab.nebula.hosts.angmar}:9090" ]; }];
+    }
+    {
       job_name = "node";
       static_configs = [{ targets = hosts (toString node.port); }];
     }

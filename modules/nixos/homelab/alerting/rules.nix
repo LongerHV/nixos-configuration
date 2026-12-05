@@ -1,0 +1,55 @@
+# Alert rules for the main Prometheus (nasgul). Tested by rules-test.nix.
+{ lib, alwaysOnHosts }:
+
+let
+  alwaysOnRegex = "(${lib.concatStringsSep "|" alwaysOnHosts})\\.nebula\\.arpa:.*";
+  # Pseudo and read-only filesystems fill up by design
+  realFs = ''fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs"'';
+  alert = name: severity: for: expr: summary: {
+    alert = name;
+    inherit expr for;
+    labels = { inherit severity; };
+    annotations = { inherit summary; };
+  };
+in
+{
+  groups = [{
+    name = "homelab";
+    rules = [
+      (alert "HostDown" "critical" "5m"
+        ''up{job="node",instance=~`${alwaysOnRegex}`} == 0''
+        "{{ $labels.instance }} is down")
+      (alert "OpenWrtDown" "critical" "5m"
+        ''up{job="openwrt"} == 0''
+        "OpenWrt device {{ $labels.instance }} is down")
+      (alert "OtbrDown" "critical" "5m"
+        ''node_systemd_unit_state{name="podman-otbr.service",state="active"} == 0''
+        "Thread border router on {{ $labels.instance }} is not running")
+      (alert "MonitoringDown" "critical" "5m"
+        ''up{job=~"alertmanager|prometheus-angmar"} == 0''
+        "{{ $labels.job }} on {{ $labels.instance }} is down")
+      (alert "ZfsPoolUnhealthy" "critical" "5m"
+        ''node_zfs_zpool_state{state!="online"} > 0''
+        "ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} is {{ $labels.state }}")
+      (alert "SmartFailure" "critical" "5m"
+        "smartctl_device_smart_status == 0"
+        "SMART check failed for {{ $labels.device }} on {{ $labels.instance }}")
+      (alert "SystemdUnitFailed" "warning" "15m"
+        ''node_systemd_unit_state{state="failed",name!="podman-otbr.service"} == 1''
+        "{{ $labels.name }} failed on {{ $labels.instance }}")
+      (alert "FilesystemAlmostFull" "warning" "15m"
+        ''
+          node_filesystem_avail_bytes{${realFs}} / node_filesystem_size_bytes{${realFs}} < 0.10
+            and on (instance, mountpoint) node_filesystem_readonly{${realFs}} == 0''
+        "{{ $labels.mountpoint }} on {{ $labels.instance }} is over 90% full")
+      (alert "FilesystemFillingUp" "warning" "1h"
+        ''
+          predict_linear(node_filesystem_avail_bytes{${realFs}}[6h], 24 * 3600) < 0
+            and on (instance, mountpoint) node_filesystem_readonly{${realFs}} == 0''
+        "{{ $labels.mountpoint }} on {{ $labels.instance }} will be full within 24h")
+      (alert "AlertmanagerNotificationsFailing" "warning" "15m"
+        "rate(alertmanager_notifications_failed_total[15m]) > 0"
+        "Alertmanager {{ $labels.instance }} fails to send via {{ $labels.integration }}")
+    ];
+  }];
+}
