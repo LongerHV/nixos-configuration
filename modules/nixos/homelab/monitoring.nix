@@ -8,12 +8,9 @@ let
 
   rulesFile = pkgs.writeText "homelab-alerts.json" (builtins.toJSON
     (import ./alerting/rules.nix { inherit lib; inherit (alerting) alwaysOnHosts; }));
-  rulesTest = pkgs.runCommand "homelab-alert-rules-test"
-    { nativeBuildInputs = [ pkgs.prometheus.cli ]; } ''
-    promtool test rules ${pkgs.writeText "homelab-alerts-test.json"
-      (builtins.toJSON (import ./alerting/rules-test.nix { inherit rulesFile; }))}
-    touch $out
-  '';
+  promtool = import ./alerting/promtool.nix { inherit pkgs; };
+  rulesTest = promtool.ruleCheck "homelab" rulesFile
+    (import ./alerting/rules-test.nix { inherit (promtool) case; });
 in
 {
   options.homelab.monitoring = with lib; {
