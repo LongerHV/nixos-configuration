@@ -48,6 +48,23 @@ in
             and on (instance, mountpoint) node_filesystem_readonly{${realFs}} == 0''
         "{{ $labels.mountpoint }} on {{ $labels.instance }} will be full within 24h")
       (import ./receiver-rule.nix)
+
+      # 3D printer (smaug). Klipper keeps error/cancelled until the next print starts.
+      (alert "PrintFailed" "critical" "0m"
+        ''klipper_print_state{state="error"} == 1''
+        "Print failed on smaug (Klipper error)")
+      (alert "PrintCancelled" "warning" "0m"
+        ''klipper_print_state{state="cancelled"} == 1''
+        "Print cancelled on smaug")
+      (alert "PrintPausedTooLong" "warning" "15m"
+        ''klipper_print_state{state="paused"} == 1''
+        "Print on smaug has been paused for over 15 minutes")
+      (alert "ChamberTooHot" "warning" "2m"
+        ''klipper_temperature_sensor_temperature{sensor="chamber"} > 60''
+        "Printer chamber is at {{ $value | humanize }}°C")
+      (alert "PrinterElectronicsHot" "warning" "5m"
+        ''klipper_temperature_sensor_temperature{sensor=~"mcu|ebb36|host"} > 75''
+        "Printer {{ $labels.sensor }} is at {{ $value | humanize }}°C")
       (alert "AlertmanagerNotificationsFailing" "warning" "15m"
         "rate(alertmanager_notifications_failed_total[15m]) > 0"
         "Alertmanager {{ $labels.instance }} fails to send via {{ $labels.integration }}")

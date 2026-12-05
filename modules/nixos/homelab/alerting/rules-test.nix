@@ -3,6 +3,15 @@
 
 let
   smaugUp = ''up{job="node",instance="smaug.nebula.arpa:9100"}'';
+  smaugKlipper = "smaug.nebula.arpa:9101";
+  printState = state: values: {
+    name = ''klipper_print_state{job="klipper",instance="${smaugKlipper}",state="${state}"}'';
+    inherit values;
+  };
+  printerTemp = sensor: values: {
+    name = ''klipper_temperature_sensor_temperature{job="klipper",instance="${smaugKlipper}",sensor="${sensor}"}'';
+    inherit values;
+  };
   fs = fstype: {
     avail = {
       name = ''node_filesystem_avail_bytes{instance="nasgul.nebula.arpa:9100",mountpoint="/data",fstype="${fstype}"}'';
@@ -168,6 +177,91 @@ in
       values = "0x10";
     }];
     alertname = "MatrixDeliveryFailing";
+    evalTime = "6m";
+  })
+  # 3D printer (smaug)
+  (case {
+    series = [ (printState "error" "1x5") ];
+    alertname = "PrintFailed";
+    evalTime = "1m";
+    expected = [{
+      job = "klipper";
+      instance = smaugKlipper;
+      state = "error";
+      severity = "critical";
+      summary = "Print failed on smaug (Klipper error)";
+    }];
+  })
+  # A finished print or an idle printer never alerts
+  (case {
+    series = [ (printState "complete" "1x5") (printState "standby" "1x5") ];
+    alertname = "PrintFailed";
+    evalTime = "3m";
+  })
+  (case {
+    series = [ (printState "cancelled" "1x5") ];
+    alertname = "PrintCancelled";
+    evalTime = "1m";
+    expected = [{
+      job = "klipper";
+      instance = smaugKlipper;
+      state = "cancelled";
+      severity = "warning";
+      summary = "Print cancelled on smaug";
+    }];
+  })
+  (case {
+    series = [ (printerTemp "chamber" "61x10") ];
+    alertname = "ChamberTooHot";
+    evalTime = "3m";
+    expected = [{
+      job = "klipper";
+      instance = smaugKlipper;
+      sensor = "chamber";
+      severity = "warning";
+      summary = "Printer chamber is at 61°C";
+    }];
+  })
+  # Normal enclosed printing temperature
+  (case {
+    series = [ (printerTemp "chamber" "55x10") ];
+    alertname = "ChamberTooHot";
+    evalTime = "10m";
+  })
+  (case {
+    series = [ (printState "paused" "1x20") ];
+    alertname = "PrintPausedTooLong";
+    evalTime = "16m";
+    expected = [{
+      job = "klipper";
+      instance = smaugKlipper;
+      state = "paused";
+      severity = "warning";
+      summary = "Print on smaug has been paused for over 15 minutes";
+    }];
+  })
+  # A short filament change
+  (case {
+    series = [ (printState "paused" "1x20") ];
+    alertname = "PrintPausedTooLong";
+    evalTime = "10m";
+  })
+  (case {
+    series = [ (printerTemp "ebb36" "80x10") ];
+    alertname = "PrinterElectronicsHot";
+    evalTime = "6m";
+    expected = [{
+      job = "klipper";
+      instance = smaugKlipper;
+      sensor = "ebb36";
+      severity = "warning";
+      summary = "Printer ebb36 is at 80°C";
+    }];
+  })
+  # The chamber is not electronics
+  (case {
+    series = [ (printerTemp "chamber" "80x10") ];
+    alertname = "PrinterElectronicsHot";
     evalTime = "6m";
   })
 ]
