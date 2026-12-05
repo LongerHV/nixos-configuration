@@ -13,9 +13,15 @@
         ];
       }];
     }];
-    grafana.provision.dashboards.settings.providers = [{
-      name = "openwrt";
-      options.path = ../../../modules/nixos/homelab/dashboards/openwrt.json;
-    }];
+    grafana.provision.dashboards.settings.providers = [
+      {
+        name = "openwrt";
+        options.path = ../../../modules/nixos/homelab/dashboards/openwrt.json;
+      }
+      {
+        name = "klipper";
+        options.path = ../../../modules/nixos/homelab/dashboards/klipper.json;
+      }
+    ];
   };
 }
