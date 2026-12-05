@@ -79,8 +79,9 @@ in
             access = "proxy";
             url = "http://${prometheus.listenAddress}:${builtins.toString prometheus.port}";
             isDefault = true;
-            version = 2;
             editable = false;
+            # No `version`: Grafana silently skips provisioning updates unless it is
+            # higher than the stored one, so a pinned version freezes changes.
             # Match the prometheus scrape interval so $__rate_interval spans enough samples
             jsonData.timeInterval = "1m";
           }];
