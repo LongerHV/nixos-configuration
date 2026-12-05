@@ -15,6 +15,8 @@ let
     http = {
       address = "127.0.0.1";
       port = receiverPort;
+      # Scraped by the local Prometheus, see receiver-rule.nix
+      metrics-enabled = true;
     };
     matrix = {
       homeserver-url = "https://matrix.${hl.domain}";
@@ -87,6 +89,15 @@ in
     age.secrets.alerting_env.file = ../../../../secrets/alerting_env.age;
 
     services = {
+      # Every alerting host also runs a Prometheus (main or watchdog)
+      prometheus.scrapeConfigs = [{
+        job_name = "matrix-receiver";
+        static_configs = [{
+          targets = [ "127.0.0.1:${toString receiverPort}" ];
+          labels.host = config.networking.hostName;
+        }];
+      }];
+
       prometheus.alertmanager = {
         enable = true;
         listenAddress = nebula.address;

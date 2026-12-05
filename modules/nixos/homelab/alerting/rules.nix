@@ -47,6 +47,7 @@ in
           predict_linear(node_filesystem_avail_bytes{${realFs}}[6h], 24 * 3600) < 0
             and on (instance, mountpoint) node_filesystem_readonly{${realFs}} == 0''
         "{{ $labels.mountpoint }} on {{ $labels.instance }} will be full within 24h")
+      (import ./receiver-rule.nix)
       (alert "AlertmanagerNotificationsFailing" "warning" "15m"
         "rate(alertmanager_notifications_failed_total[15m]) > 0"
         "Alertmanager {{ $labels.instance }} fails to send via {{ $labels.integration }}")

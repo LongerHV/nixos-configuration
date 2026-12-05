@@ -146,4 +146,28 @@ in
     evalTime = "16m";
     expected = [{ instance = "10.42.0.1:9093"; integration = "webhook"; severity = "warning"; summary = "Alertmanager 10.42.0.1:9093 fails to send via webhook"; }];
   })
+  # The receiver answers 200 even when Matrix rejects the message
+  (case {
+    series = [{
+      name = ''matrix_alertmanager_receiver_send_failure_total{job="matrix-receiver",host="nasgul",instance="127.0.0.1:9088"}'';
+      values = "0 0 1 1 1 1";
+    }];
+    alertname = "MatrixDeliveryFailing";
+    evalTime = "3m";
+    expected = [{
+      job = "matrix-receiver";
+      host = "nasgul";
+      instance = "127.0.0.1:9088";
+      severity = "critical";
+      summary = "Alerts are not reaching Matrix (receiver on nasgul)";
+    }];
+  })
+  (case {
+    series = [{
+      name = ''matrix_alertmanager_receiver_send_failure_total{job="matrix-receiver",host="nasgul",instance="127.0.0.1:9088"}'';
+      values = "0x10";
+    }];
+    alertname = "MatrixDeliveryFailing";
+    evalTime = "6m";
+  })
 ]

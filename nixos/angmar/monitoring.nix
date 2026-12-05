@@ -26,6 +26,7 @@ let
           labels.severity = "critical";
           annotations.summary = "Alertmanager on {{ $labels.instance }} is unreachable";
         }
+        (import ../../modules/nixos/homelab/alerting/receiver-rule.nix)
       ];
     }];
   };
@@ -54,6 +55,21 @@ let
         instance = "10.42.0.1:9093";
         severity = "critical";
         summary = "Alertmanager on 10.42.0.1:9093 is unreachable";
+      }];
+    })
+    (case {
+      series = [{
+        name = ''matrix_alertmanager_receiver_join_room_failure_total{job="matrix-receiver",host="angmar",instance="127.0.0.1:9088"}'';
+        values = "0 0 1 1 1 1";
+      }];
+      alertname = "MatrixDeliveryFailing";
+      evalTime = "3m";
+      expected = [{
+        job = "matrix-receiver";
+        host = "angmar";
+        instance = "127.0.0.1:9088";
+        severity = "critical";
+        summary = "Alerts are not reaching Matrix (receiver on angmar)";
       }];
     })
     # Healthy targets do not alert
