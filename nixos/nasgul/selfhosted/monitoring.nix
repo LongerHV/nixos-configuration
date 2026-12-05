@@ -22,6 +22,10 @@
         name = "klipper";
         options.path = ../../../modules/nixos/homelab/dashboards/klipper.json;
       }
+      {
+        name = "thread";
+        options.path = ../../../modules/nixos/homelab/dashboards/thread.json;
+      }
     ];
   };
 }
