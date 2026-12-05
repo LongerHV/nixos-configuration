@@ -1,0 +1,13 @@
+--- a/collector/printer_object.go
++++ b/collector/printer_object.go
+@@ -333,6 +333,10 @@
+ 		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, err
+ 	}
+ 	defer res.Body.Close()
++	if res.StatusCode != http.StatusOK {
++		// e.g. 503 while klippy is (re)connecting: fail instead of caching an empty sensor list
++		return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("unexpected status code: %d %s", res.StatusCode, res.Status)
++	}
+ 	data, err := io.ReadAll(res.Body)
+ 	if err != nil {
+ 		log.Error(err)

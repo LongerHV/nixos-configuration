@@ -90,6 +90,9 @@ in
       listenAddress = config.homelab.nebula.address;
       # Accept modules=a,b,c: http_sd can pass only a single value per param
       package = pkgs.prometheus-klipper-exporter.overrideAttrs (old: {
+        # Don't cache an empty sensor list when moonraker answers 503 (klippy not
+        # connected yet), which drops mcu/temperature_sensor/fan metrics until restart
+        patches = (old.patches or [ ]) ++ [ ./klipper-exporter-sensor-list.patch ];
         postPatch = (old.postPatch or "") + ''
           substituteInPlace main.go --replace-fail \
             'modules = query["modules"]' \
