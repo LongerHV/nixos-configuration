@@ -74,13 +74,19 @@ in
   };
   systemd.network = {
     enable = true;
-    networks."10-lan" = lanNetwork;
+    networks."10-lan" = lanNetwork // {
+      # Only homelab names go to blocky on nasgul; everything else (ntfy.sh,
+      # *.lan) goes to the router, so critical alerts still get out when nasgul is down.
+      dns = [ "10.123.1.243" ];
+      domains = [ "~local.longerhv.xyz" "~nebula.arpa" ];
+      networkConfig = lanNetwork.networkConfig // { DNSDefaultRoute = false; };
+    };
     wait-online.extraArgs = [ "--interface" "eno1" ];
   };
 
   services = {
-    # Blocky on nasgul
-    resolved.settings.Resolve.DNS = "10.123.1.243";
+    # Router; homelab domains are routed to blocky on eno1 (see systemd.network)
+    resolved.settings.Resolve.DNS = "10.123.1.1";
     openssh.enable = true;
     zfs = {
       autoScrub.enable = true;
