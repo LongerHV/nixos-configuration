@@ -12,6 +12,10 @@ let
     name = ''klipper_temperature_sensor_temperature{job="klipper",instance="${smaugKlipper}",sensor="${sensor}"}'';
     inherit values;
   };
+  otbr = host: metric: labels: values: {
+    name = ''${metric}{${labels}job="node",instance="${host}.nebula.arpa:9100"}'';
+    inherit values;
+  };
   fs = fstype: {
     avail = {
       name = ''node_filesystem_avail_bytes{instance="nasgul.nebula.arpa:9100",mountpoint="/data",fstype="${fstype}"}'';
@@ -67,6 +71,110 @@ in
       severity = "critical";
       summary = "Thread border router on anarion.nebula.arpa:9100 is not running";
     }];
+  })
+  # Split brain: the two border routers sit on different partitions
+  (case {
+    series = [
+      (otbr "anarion" "otbr_partition_id" "" "2080302269x10")
+      (otbr "isildur" "otbr_partition_id" "" "1077744240x10")
+    ];
+    alertname = "ThreadPartitionSplit";
+    evalTime = "6m";
+    expected = [{ severity = "critical"; summary = "Thread network is split into 2 partitions"; }];
+  })
+  (case {
+    series = [
+      (otbr "anarion" "otbr_partition_id" "" "2080302269x10")
+      (otbr "isildur" "otbr_partition_id" "" "2080302269x10")
+    ];
+    alertname = "ThreadPartitionSplit";
+    evalTime = "6m";
+  })
+  # A restarted border router forms its own partition, then merges back
+  (case {
+    series = [
+      (otbr "anarion" "otbr_partition_id" "" "2080302269x10")
+      (otbr "isildur" "otbr_partition_id" "" "1077744240 1077744240 1077744240 2080302269x7")
+    ];
+    alertname = "ThreadPartitionSplit";
+    evalTime = "6m";
+  })
+  # A detached border router has no partition: OtbrDetached's job, not a split
+  (case {
+    series = [ (otbr "anarion" "otbr_partition_id" "" "2080302269x10") ];
+    alertname = "ThreadPartitionSplit";
+    evalTime = "6m";
+  })
+  (case {
+    series = [ (otbr "isildur" "otbr_mle_events_total" ''name="partition_id_changes",'' "0x10 0+1x10 10x50") ];
+    alertname = "ThreadPartitionFlapping";
+    evalTime = "70m";
+    expected = [{
+      job = "node";
+      instance = "isildur.nebula.arpa:9100";
+      name = "partition_id_changes";
+      severity = "warning";
+      summary = "Thread border router on isildur.nebula.arpa:9100 changed partition 10 times in the last hour";
+    }];
+  })
+  # One merge after a restart is normal
+  (case {
+    series = [ (otbr "isildur" "otbr_mle_events_total" ''name="partition_id_changes",'' "0x10 1x60") ];
+    alertname = "ThreadPartitionFlapping";
+    evalTime = "70m";
+  })
+  (case {
+    series = [ (otbr "anarion" "otbr_role" ''role="detached",'' "1x10") ];
+    alertname = "OtbrDetached";
+    evalTime = "6m";
+    expected = [{
+      job = "node";
+      instance = "anarion.nebula.arpa:9100";
+      role = "detached";
+      severity = "critical";
+      summary = "Thread border router on anarion.nebula.arpa:9100 is detached";
+    }];
+  })
+  (case {
+    series = [
+      (otbr "anarion" "otbr_scrape_success" "" "0x20")
+      (otbr "anarion" "node_systemd_unit_state" ''name="podman-otbr.service",state="active",'' "1x20")
+    ];
+    alertname = "OtbrMetricsFailing";
+    evalTime = "11m";
+    expected = [{
+      job = "node";
+      instance = "anarion.nebula.arpa:9100";
+      severity = "warning";
+      summary = "ot-ctl on anarion.nebula.arpa:9100 is not answering";
+    }];
+  })
+  # A stopped container is OtbrDown's job
+  (case {
+    series = [
+      (otbr "anarion" "otbr_scrape_success" "" "0x20")
+      (otbr "anarion" "node_systemd_unit_state" ''name="podman-otbr.service",state="active",'' "0x20")
+    ];
+    alertname = "OtbrMetricsFailing";
+    evalTime = "11m";
+  })
+  (case {
+    series = [ (otbr "anarion" "node_textfile_mtime_seconds" ''file="/var/lib/prometheus-node-exporter-textfile/otbr.prom",'' "0x20") ];
+    alertname = "OtbrMetricsStale";
+    evalTime = "11m";
+    expected = [{
+      job = "node";
+      instance = "anarion.nebula.arpa:9100";
+      file = "/var/lib/prometheus-node-exporter-textfile/otbr.prom";
+      severity = "warning";
+      summary = "Thread metrics on anarion.nebula.arpa:9100 have not been updated for 11m 0s";
+    }];
+  })
+  # Updated every 30s
+  (case {
+    series = [ (otbr "anarion" "node_textfile_mtime_seconds" ''file="/var/lib/prometheus-node-exporter-textfile/otbr.prom",'' "0+60x20") ];
+    alertname = "OtbrMetricsStale";
+    evalTime = "11m";
   })
   (case {
     series = [

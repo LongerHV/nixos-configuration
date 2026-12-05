@@ -25,6 +25,26 @@ in
       (alert "OtbrDown" "critical" "5m"
         ''node_systemd_unit_state{name="podman-otbr.service",state="active"} == 0''
         "Thread border router on {{ $labels.instance }} is not running")
+      # Border routers on different partitions = split brain: devices behind one
+      # can't reach the other. Merges after a restart take a minute or two.
+      (alert "ThreadPartitionSplit" "critical" "5m"
+        ''count(count_values("partition_id", otbr_partition_id)) > 1''
+        "Thread network is split into {{ $value }} partitions")
+      (alert "ThreadPartitionFlapping" "warning" "0m"
+        ''increase(otbr_mle_events_total{name="partition_id_changes"}[1h]) > 3''
+        "Thread border router on {{ $labels.instance }} changed partition {{ $value | printf \"%.0f\" }} times in the last hour")
+      (alert "OtbrDetached" "critical" "5m"
+        ''otbr_role{role=~"detached|disabled"} == 1''
+        "Thread border router on {{ $labels.instance }} is {{ $labels.role }}")
+      # Without fresh metrics the split detection above is blind
+      (alert "OtbrMetricsFailing" "warning" "10m"
+        ''
+          otbr_scrape_success == 0
+            unless on (instance) node_systemd_unit_state{name="podman-otbr.service",state="active"} == 0''
+        "ot-ctl on {{ $labels.instance }} is not answering")
+      (alert "OtbrMetricsStale" "warning" "5m"
+        ''time() - node_textfile_mtime_seconds{file=~".*/otbr\\.prom"} > 300''
+        "Thread metrics on {{ $labels.instance }} have not been updated for {{ $value | humanizeDuration }}")
       (alert "MonitoringDown" "critical" "5m"
         ''up{job=~"alertmanager|prometheus-angmar"} == 0''
         "{{ $labels.job }} on {{ $labels.instance }} is down")
