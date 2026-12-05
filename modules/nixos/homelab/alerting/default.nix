@@ -8,6 +8,15 @@ let
   clusterPort = 9094;
   receiverPort = 9088;
   amConfig = config.services.prometheus.alertmanager.configuration;
+  # Critical alerts must reach ntfy AND Matrix (see routeCheck)
+  bySeverity = [
+    {
+      matchers = [ ''severity="critical"'' ];
+      receiver = "ntfy";
+      continue = true;
+    }
+    { receiver = "matrix"; }
+  ];
   otherPeers = lib.filter (peer: peer != config.networking.hostName) cfg.peers;
 
   # JSON is valid YAML; the token placeholder is replaced at service start
@@ -45,12 +54,19 @@ let
   routeCheck = pkgs.runCommand "alertmanager-route-check"
     { nativeBuildInputs = [ pkgs.jq ]; } ''
     jq -e '
-      (.route.routes | length) == 2
-      and .route.routes[0].matchers == ["severity=\"critical\""]
-      and .route.routes[0].receiver == "ntfy"
-      and .route.routes[0].continue == true
-      and .route.routes[1].receiver == "matrix"
-      and (.route.routes[1].matchers // [] | length) == 0
+      def bySeverity: length == 2
+        and .[0].matchers == ["severity=\"critical\""]
+        and .[0].receiver == "ntfy"
+        and .[0].continue == true
+        and .[1].receiver == "matrix"
+        and (.[1].matchers // [] | length) == 0;
+      (.route.routes | length) == 3
+      # Print outcomes persist until the next print: do not repeat them
+      and .route.routes[0].matchers == ["alertname=~\"PrintFailed|PrintCancelled\""]
+      and .route.routes[0].repeat_interval == "8760h"
+      and (.route.routes[0].continue // false) == false
+      and (.route.routes[0].routes | bySeverity)
+      and (.route.routes[1:] | bySeverity)
     ' ${pkgs.writeText "alertmanager.json" (builtins.toJSON amConfig)}
     touch $out
   '';
@@ -115,12 +131,14 @@ in
             repeat_interval = "12h";
             routes = [
               {
-                matchers = [ ''severity="critical"'' ];
-                receiver = "ntfy";
-                continue = true;
+                # Klipper keeps error/cancelled until the next print, which can be
+                # days: notify once instead of every 12h. Effectively capped by the
+                # notification log retention (5 days).
+                matchers = [ ''alertname=~"PrintFailed|PrintCancelled"'' ];
+                repeat_interval = "8760h";
+                routes = bySeverity;
               }
-              { receiver = "matrix"; }
-            ];
+            ] ++ bySeverity;
           };
           receivers = [
             {
