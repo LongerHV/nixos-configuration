@@ -2,12 +2,12 @@
 
 let
   domain = "nebula.arpa";
-  hosts = port: map (host: "${host}.${domain}:${port}") (builtins.attrNames config.homelab.nebula.hosts);
+  hostNames = builtins.attrNames config.homelab.nebula.hosts;
+  hosts = port: map (host: "${host}.${domain}:${port}") hostNames;
   inherit (config.services.prometheus.exporters)
     node
     smartctl
     systemd
-    klipper
     ;
   inherit (config.services) cadvisor;
 in
@@ -26,22 +26,12 @@ in
       static_configs = [{ targets = hosts (toString systemd.port); }];
     }
     {
-      # The exporter on smaug probes its local moonraker
-      job_name = "klipper";
-      metrics_path = "/probe";
-      params = {
-        target = [ "localhost:7125" ];
-        modules = [
-          "process_stats"
-          "job_queue"
-          "system_info"
-          "network_stats"
-          "directory_info"
-          "printer_objects"
-          "history"
-        ];
-      };
-      static_configs = [{ targets = [ "smaug.${domain}:${toString klipper.port}" ]; }];
+      # Host specific exporters, advertised by each host (homelab.monitoringTarget.scrapeTargets).
+      # The job label comes from the target list, this name is only a fallback.
+      job_name = "discovered";
+      http_sd_configs = map
+        (host: { url = "http://${host}.${domain}:${toString config.homelab.monitoringTarget.sdPort}/"; })
+        hostNames;
     }
     {
       job_name = "cadvisor";

@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   serial = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0";
@@ -67,20 +67,36 @@ in
   ];
   networking.firewall.allowedTCPPorts = [ 80 config.services.moonraker.port ];
   # Klipper exporter: probes moonraker on localhost (a trusted client, no API key),
-  # scraped by prometheus on nasgul over nebula
-  networking.firewall.interfaces."nebula.homelab".allowedTCPPorts = [
-    config.services.prometheus.exporters.klipper.port
-  ];
+  # advertised to prometheus via http_sd
+  homelab.monitoringTarget.scrapeTargets.klipper = {
+    inherit (config.services.prometheus.exporters.klipper) port;
+    metricsPath = "/probe";
+    params = {
+      target = "localhost:7125";
+      modules = lib.concatStringsSep "," [
+        "process_stats"
+        "job_queue"
+        "system_info"
+        "network_stats"
+        "directory_info"
+        "printer_objects"
+        "history"
+      ];
+    };
+  };
   services = {
     prometheus.exporters.klipper = {
       enable = true;
       listenAddress = config.homelab.nebula.address;
+      # Accept modules=a,b,c: http_sd can pass only a single value per param
+      package = pkgs.prometheus-klipper-exporter.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace main.go --replace-fail \
+            'modules = query["modules"]' \
+            'modules = strings.Split(strings.Join(query["modules"], ","), ",")'
+        '';
+      });
     };
-    nebula.networks.homelab.firewall.inbound = [{
-      proto = "tcp";
-      inherit (config.services.prometheus.exporters.klipper) port;
-      group = "prometheus";
-    }];
     nginx.clientMaxBodySize = "100M";
     fluidd.enable = true;
     moonraker = {
