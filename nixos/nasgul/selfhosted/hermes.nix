@@ -8,8 +8,8 @@ let
   # itself, so it talks to the API socket in the lingering hermes user manager.
   podmanSocket = "unix:///run/user/${toString hermesUid}/podman/podman.sock";
   inherit (config.homelab) domain;
-  dashboardPort = 9119;
-  dashboardUrl = "https://hermes.${domain}";
+  webappPort = 9119;
+  webappUrl = "https://hermes.${domain}";
   matrixServer = config.services.matrix-tuwunel.settings.global.server_name;
 in
 {
@@ -30,7 +30,7 @@ in
   };
 
   homelab = {
-    traefik.services.hermes.port = dashboardPort;
+    traefik.services.hermes.port = webappPort;
 
     # Podman image storage under /var/lib/hermes/.local is reproducible and excluded.
     backups.services.hermes.paths = [
@@ -55,11 +55,18 @@ in
         require_pkce = true;
         pkce_challenge_method = "S256";
         authorization_policy = "hermes";
-        redirect_uris = [ "${dashboardUrl}/auth/callback" ];
+        redirect_uris = [ "${webappUrl}/auth/callback" ];
         scopes = [ "openid" "profile" "email" ];
       }];
     };
   };
+
+  # The module writes config.yaml during activation, and the unit itself does
+  # not change with the settings, so a settings-only change would never
+  # restart the gateway (which reads e.g. the webapp block only at start).
+  systemd.services.hermes-agent.restartTriggers = [
+    (builtins.toJSON { inherit (config.services.hermes-agent) settings mcpServers; })
+  ];
 
   services.hermes-agent = {
     enable = true;
@@ -71,11 +78,6 @@ in
       secrets.hermes_matrix_env.path
     ];
     extraPackages = [ pkgs.podman ];
-    backend = {
-      mode = "dashboard";
-      host = "127.0.0.1";
-      port = dashboardPort;
-    };
     environment = {
       # CONTAINER_HOST makes podman default to --remote.
       CONTAINER_HOST = podmanSocket;
@@ -105,10 +107,18 @@ in
         container_cpu = 4;
         container_memory = 8192;
       };
+      # The gateway serves the Webapp (the browser version of Hermes Desktop);
+      # the standalone `hermes dashboard` backend is deprecated.
+      webapp = {
+        enabled = true;
+        host = "127.0.0.1";
+        port = webappPort;
+        # Required so the Webapp accepts the proxied Host header; it also
+        # engages the auth gate on the loopback bind and fixes the callback.
+        public_url = webappUrl;
+      };
+      # Sign-in providers and proxy trust are still read from this block.
       dashboard = {
-        # Required so the dashboard accepts the proxied Host header; it also
-        # engages the auth gate, served by the self_hosted OIDC plugin.
-        public_url = dashboardUrl;
         trusted_proxies = [ "127.0.0.1" ];
         oauth.self_hosted = {
           issuer = "https://auth.${domain}";
