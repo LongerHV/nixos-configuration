@@ -52,11 +52,11 @@ in
       alertname = "HostDown";
       evalTime = "10m";
     })
-    # HostDown ignores a reboot shorter than 5 minutes
+    # HostDown ignores a reboot shorter than 5 minutes (checked while still down)
     (case {
       series = [{ name = smaugUp; values = "1 1 0 0 0 1 1 1 1 1"; }];
       alertname = "HostDown";
-      evalTime = "9m";
+      evalTime = "4m";
     })
     (case {
       series = [{ name = ''up{job="openwrt",instance="10.123.1.2:9100"}''; values = "0x10"; }];
