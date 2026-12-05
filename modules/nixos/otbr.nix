@@ -15,6 +15,25 @@ let
       hash = "sha256-I+HR0v1oiLQRm+teUKpfn5+Tb8Q7LEbHfRJd5i8MYgs=";
     };
   }.${pkgs.stdenv.hostPlatform.system} or (throw "Unsupported platform for OTBR");
+
+  # Thread metrics for node_exporter's textfile collector. OTBR has no prometheus
+  # endpoint and its REST API lacks counters and neighbor tables, so ask ot-ctl.
+  textfileDir = "/var/lib/prometheus-node-exporter-textfile";
+  otbrMetrics = pkgs.writeShellApplication {
+    name = "otbr-metrics";
+    runtimeInputs = [ config.virtualisation.podman.package pkgs.gawk pkgs.coreutils ];
+    text = ''
+      tmp=$(mktemp ${textfileDir}/.otbr.prom.XXXXXX)
+      # On failure the parser still writes otbr_scrape_success 0
+      { podman exec otbr sh -c '
+          for c in state partitionid leaderdata "counters mac" "counters mle" \
+                   "router table" "child table" "neighbor table"; do
+            echo "### $c"; ot-ctl $c
+          done' 2>/dev/null || true; } | gawk -f ${./otbr-metrics.awk} > "$tmp"
+      chmod 644 "$tmp"
+      mv "$tmp" ${textfileDir}/otbr.prom
+    '';
+  };
 in
 {
   options.services.otbr = with lib; {
@@ -43,21 +62,43 @@ in
     # Enable IPv6 forwarding for routing between infrastructure and Thread mesh
     boot.kernel.sysctl."net.ipv6.conf.all.forwarding" = 1;
 
-    systemd.tmpfiles.rules = [
-      "d ${cfg.storage} 0755 root root - -"
-    ];
-
-    services.avahi = {
-      enable = true;
-      nssmdns4 = true;
-      nssmdns6 = true;
-      publish = {
-        enable = true;
-        addresses = true;
-        userServices = true;
+    systemd = {
+      tmpfiles.rules = [
+        "d ${cfg.storage} 0755 root root - -"
+        "d ${textfileDir} 0755 root root - -"
+      ];
+      services.otbr-metrics = {
+        description = "Export OpenThread border router metrics";
+        after = [ "podman-otbr.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe otbrMetrics;
+        };
       };
-      allowInterfaces = [ cfg.infraInterface ];
-      openFirewall = true;
+      timers.otbr-metrics = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "1m";
+          OnUnitActiveSec = "30s";
+          AccuracySec = "5s";
+        };
+      };
+    };
+
+    services = {
+      prometheus.exporters.node.extraFlags = [ "--collector.textfile.directory=${textfileDir}" ];
+      avahi = {
+        enable = true;
+        nssmdns4 = true;
+        nssmdns6 = true;
+        publish = {
+          enable = true;
+          addresses = true;
+          userServices = true;
+        };
+        allowInterfaces = [ cfg.infraInterface ];
+        openFirewall = true;
+      };
     };
 
     virtualisation.oci-containers.containers.otbr = {
