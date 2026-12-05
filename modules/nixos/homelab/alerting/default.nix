@@ -149,6 +149,9 @@ in
             { port = amPort; proto = "tcp"; inherit host; }
             { port = clusterPort; proto = "tcp"; inherit host; }
             { port = clusterPort; proto = "udp"; inherit host; }
+            # Gossip packets (up to 1400 B) exceed nebula's 1300 MTU; later IP
+            # fragments carry no port and only match a "fragment" rule
+            { port = "fragment"; proto = "any"; inherit host; }
           ])
           otherPeers;
     };
