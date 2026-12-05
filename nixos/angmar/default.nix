@@ -18,6 +18,7 @@ in
     ./hardware-configuration.nix
     ./disko-config.nix
     ./homelab.nix
+    ./monitoring.nix
     ./secrets.nix
     ./selfhosted
   ];
