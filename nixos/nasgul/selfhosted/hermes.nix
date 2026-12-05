@@ -93,8 +93,9 @@ in
     };
     settings = {
       model = {
-        provider = "anthropic";
-        default = "claude-sonnet-5-5";
+        # OPENROUTER_API_KEY comes from hermes_env.
+        provider = "openrouter";
+        default = "z-ai/glm-5.3-flash";
       };
       terminal = {
         backend = "docker";
