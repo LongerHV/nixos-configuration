@@ -5,6 +5,7 @@ let
 in
 {
   homelab = {
+    alerting.enable = true;
     domain = "local.longerhv.xyz";
     # Same bucket as nasgul; each service keeps its own repository in it, so
     # backup history follows a service when it moves between hosts.

@@ -5,6 +5,7 @@ let
 in
 {
   homelab = {
+    alerting.enable = true;
     domain = "local.longerhv.xyz";
     storage = "/chonk";
     backups = {

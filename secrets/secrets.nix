@@ -37,6 +37,7 @@ in
   "cloudflare_token.age".publicKeys = [ nasgul angmar mordor_user ];
   "cloudflare_email.age".publicKeys = [ nasgul angmar mordor_user ];
   "valheim_environment.age".publicKeys = [ angmar mordor_user ];
+  "alerting_env.age".publicKeys = [ nasgul angmar mordor_user ];
 
   # Smaug
   "smaug_wifi.age".publicKeys = [ smaug mordor_user ];

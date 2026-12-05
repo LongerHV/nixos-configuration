@@ -5,6 +5,7 @@ let
 in
 {
   imports = [
+    ./alerting
     ./auth.nix
     ./backups.nix
     ./blocky.nix
