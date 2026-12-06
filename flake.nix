@@ -41,10 +41,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent";
+      url = "github:NousResearch/hermes-agent/v0.23.6";
       # Pinned to hermes-agent's own lock: newer nixos-unstable ships patchelf 0.15.2,
       # which hermes' patchelfFixed patch (written for 0.19.2) does not apply to.
-      inputs.nixpkgs.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
+      # inputs.nixpkgs.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
     };
   };
 
