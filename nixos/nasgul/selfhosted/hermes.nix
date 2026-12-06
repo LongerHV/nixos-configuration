@@ -70,6 +70,12 @@ in
 
   services.hermes-agent = {
     enable = true;
+    # Upstream's package defaults to version "0.0.0" (it expects the caller to
+    # pass the release), and plugins with `requires_hermes` refuse to install
+    # against it. Keep in sync with the hermes-agent tag in flake.nix.
+    package = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
+      version = "0.23.6";
+    };
     addToSystemPackages = true;
     environmentFiles = [
       secrets.hermes_env.path
