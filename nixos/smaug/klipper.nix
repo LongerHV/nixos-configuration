@@ -104,7 +104,39 @@ in
         '';
       });
     };
-    nginx.clientMaxBodySize = "100M";
+    # Trust 1080p USB webcam. The camera encodes MJPEG itself (30 fps at every
+    # size), so ustreamer forwards its frames (--encoder=HW) instead of
+    # encoding on the Pi's CPU.
+    ustreamer = {
+      enable = true;
+      # Socket activation: start on the first /webcam/ request, exit after
+      # 5 minutes without clients so the camera is closed (and its LED off)
+      # while nobody watches.
+      autoStart = false;
+      device = "/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._Trust_1080p_Full_HD_Webcam_SN0001-video-index0";
+      # Reached only through nginx at /webcam/
+      listenAddress = "127.0.0.1:8080";
+      extraArgs = [
+        "--format=MJPEG"
+        "--encoder=HW"
+        "--resolution=1280x720"
+        "--desired-fps=30"
+        # Keep retrying while the camera is unplugged
+        "--device-timeout=2"
+        "--device-error-delay=5"
+      ];
+    };
+    nginx = {
+      clientMaxBodySize = "100M";
+      # mjpg-streamer style URLs (/webcam/?action=stream|snapshot), which
+      # ustreamer also serves and fluidd uses by default
+      virtualHosts.${config.services.fluidd.hostName}.locations."/webcam/" = {
+        proxyPass = "http://${config.services.ustreamer.listenAddress}/";
+        extraConfig = ''
+          proxy_buffering off;
+        '';
+      };
+    };
     fluidd.enable = true;
     moonraker = {
       enable = true;
@@ -117,6 +149,14 @@ in
           force_logins = true;
           trusted_clients = [ "10.123.1.0/24" "127.0.0.1/32" ];
           cors_domains = [ "*.lan" ];
+        };
+        # Advertised to fluidd (and timelapse) by moonraker
+        "webcam printer" = {
+          service = "mjpegstreamer-adaptive";
+          stream_url = "/webcam/?action=stream";
+          snapshot_url = "/webcam/?action=snapshot";
+          target_fps = 15;
+          target_fps_idle = 5;
         };
         # Relay switching the 24V PSU, active-high on GPIO26 (header pin 37).
         # GPIO9-27 default to pull-down at boot, so the PSU stays off until
@@ -176,6 +216,10 @@ in
         RestartSec = 5;
       };
     };
+
+    # The module allows only the by-id symlink, resolved when the service
+    # starts: if the camera is unplugged then, it stays blocked after replug.
+    ustreamer.serviceConfig.DeviceAllow = [ "char-video4linux rw" ];
 
     # The host MCU pty is owned by root:tty with mode 0660
     klipper.serviceConfig.SupplementaryGroups = [ "tty" ];
