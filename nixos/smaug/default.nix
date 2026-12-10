@@ -20,6 +20,11 @@
 
   boot = {
     initrd.availableKernelModules = [ "usbhid" "usb_storage" ];
+    # Probe the PWM driver in stage 1: it claims GPIO18/19 (see the pwm-2chan
+    # overlay) and actively drives them low while the channels are disabled,
+    # so fans stay off until klipper takes over. Before that the pins are
+    # inputs with only the SoC's weak boot-time pull-down.
+    initrd.kernelModules = [ "pwm-bcm2835" ];
     # ttyAMA0 is the serial console broken out to the GPIO
     kernelParams = [
       "8250.nr_uarts=1"
@@ -66,7 +71,28 @@
           };
         };
       '';
-    }];
+    }
+      {
+        # Hardware PWM, both channels of PWM0 (/sys/class/pwm/pwmchip0):
+        #   channel 0 = GPIO18 (pin 12), channel 1 = GPIO19 (pin 35)
+        # In printer.cfg: pin: host:pwmchip0/pwm0 (or pwm1), hardware_pwm: True
+        name = "pwm-2chan";
+        dtsText = ''
+          /dts-v1/;
+          /plugin/;
+          / {
+            compatible = "brcm,bcm2711";
+            fragment@0 {
+              target = <&pwm>;
+              __overlay__ {
+                status = "okay";
+                pinctrl-names = "default";
+                pinctrl-0 = <&pwm0_0_gpio18 &pwm0_1_gpio19>;
+              };
+            };
+          };
+        '';
+      }];
   };
 
   networking = {

@@ -186,5 +186,9 @@ in
   users.groups.gpio = { };
   services.udev.extraRules = ''
     SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
+    # Klipper's host MCU only opens /sys/class/pwm/pwmchipN/pwmM/*, it never
+    # exports channels itself. Export both hardware PWM channels (GPIO18/19,
+    # see the pwm-2chan overlay); exported channels start disabled (low).
+    ACTION=="add", SUBSYSTEM=="pwm", KERNEL=="pwmchip0", RUN+="${pkgs.runtimeShell} -c 'echo 0 > /sys%p/export; echo 1 > /sys%p/export'"
   '';
 }
