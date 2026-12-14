@@ -67,7 +67,12 @@ in
           predict_linear(node_filesystem_avail_bytes{${realFs}}[6h], 24 * 3600) < 0
             and on (instance, mountpoint) node_filesystem_readonly{${realFs}} == 0''
         "{{ $labels.mountpoint }} on {{ $labels.instance }} will be full within 24h")
-      (import ./receiver-rule.nix)
+      # Peers deduplicate through the notification log, keyed by route path: a
+      # peer left on an older config sends every alert on a changed route again.
+      (alert "AlertmanagerConfigMismatch" "warning" "15m"
+        ''count(count_values("hash", alertmanager_config_hash{job="alertmanager"})) > 1''
+        "Alertmanager peers run different configs, notifications may be duplicated")
+    ] ++ import ./receiver-rule.nix ++ [
 
       # 3D printer (smaug). Klipper keeps error/cancelled until the next print starts.
       (alert "PrintFailed" "critical" "0m"

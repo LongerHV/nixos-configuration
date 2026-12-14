@@ -26,8 +26,7 @@ let
           labels.severity = "critical";
           annotations.summary = "Alertmanager on {{ $labels.instance }} is unreachable";
         }
-        (import ../../modules/nixos/homelab/alerting/receiver-rule.nix)
-      ];
+      ] ++ import ../../modules/nixos/homelab/alerting/receiver-rule.nix;
     }];
   };
   rulesFile = pkgs.writeText "watchdog-alerts.json" (builtins.toJSON rules);

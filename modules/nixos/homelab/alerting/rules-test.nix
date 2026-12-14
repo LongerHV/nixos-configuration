@@ -263,12 +263,42 @@ in
     evalTime = "16m";
     expected = [{ instance = "10.42.0.1:9093"; integration = "webhook"; severity = "warning"; summary = "Alertmanager 10.42.0.1:9093 fails to send via webhook"; }];
   })
-  # The receiver answers 200 even when Matrix rejects the message
+  # A peer left on an older config breaks deduplication
   (case {
-    series = [{
-      name = ''matrix_alertmanager_receiver_send_failure_total{job="matrix-receiver",host="nasgul",instance="127.0.0.1:9088"}'';
-      values = "0 0 1 1 1 1";
-    }];
+    series = [
+      { name = ''alertmanager_config_hash{job="alertmanager",instance="10.42.0.1:9093"}''; values = "111x20"; }
+      { name = ''alertmanager_config_hash{job="alertmanager",instance="10.42.0.7:9093"}''; values = "222x20"; }
+    ];
+    alertname = "AlertmanagerConfigMismatch";
+    evalTime = "16m";
+    expected = [{ severity = "warning"; summary = "Alertmanager peers run different configs, notifications may be duplicated"; }];
+  })
+  (case {
+    series = [
+      { name = ''alertmanager_config_hash{job="alertmanager",instance="10.42.0.1:9093"}''; values = "111x20"; }
+      { name = ''alertmanager_config_hash{job="alertmanager",instance="10.42.0.7:9093"}''; values = "111x20"; }
+    ];
+    alertname = "AlertmanagerConfigMismatch";
+    evalTime = "16m";
+  })
+  # The receiver answers 200 even when Matrix rejects the message. It exports
+  # all three failure counters, which must not collide once increase() drops
+  # their names.
+  (case {
+    series = [
+      {
+        name = ''matrix_alertmanager_receiver_send_failure_total{job="matrix-receiver",host="nasgul",instance="127.0.0.1:9088"}'';
+        values = "0 0 1 1 1 1";
+      }
+      {
+        name = ''matrix_alertmanager_receiver_join_room_failure_total{job="matrix-receiver",host="nasgul",instance="127.0.0.1:9088"}'';
+        values = "0x5";
+      }
+      {
+        name = ''matrix_alertmanager_receiver_templating_failure_total{job="matrix-receiver",host="nasgul",instance="127.0.0.1:9088"}'';
+        values = "0x5";
+      }
+    ];
     alertname = "MatrixDeliveryFailing";
     evalTime = "3m";
     expected = [{
