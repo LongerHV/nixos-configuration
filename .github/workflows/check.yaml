@@ -1,6 +1,7 @@
+---
 name: Run flake checks
 
-on:
+"on":
   pull_request:
   push:
     branches: [master]
@@ -25,6 +26,8 @@ jobs:
       # uv2nix reads uv.lock from a filtered source path at eval time, which
       # `nix flake check --no-build` refuses to realise.
       - name: Workaround for hermes-agent source realisation
-        run: nix eval --raw .#nixosConfigurations.nasgul.config.services.hermes-agent.package.drvPath
+        run: >-
+          nix eval --raw
+          .#nixosConfigurations.nasgul.config.services.hermes-agent.package.drvPath
       - name: Run checks
         run: nix flake check --no-build --all-systems
