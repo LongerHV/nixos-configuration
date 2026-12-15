@@ -201,4 +201,6 @@ in
       }
     ];
   };
+  # Next.js binds to all interfaces unless HOSTNAME is set; Traefik is the only client.
+  systemd.services.homepage-dashboard.environment.HOSTNAME = "127.0.0.1";
 }

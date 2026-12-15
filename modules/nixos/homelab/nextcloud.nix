@@ -120,6 +120,10 @@ in
               host = [ hostName ];
             };
             server_name = "collabora.${hl.domain}";
+            # Nextcloud reaches it via 127.0.0.1 (hosts entry below), others via Traefik.
+            # "loopback" with the default proto=all binds only to [::1], but
+            # Traefik dials 127.0.0.1.
+            net = { listen = "loopback"; proto = "IPv4"; };
           };
         };
       };

@@ -58,6 +58,8 @@ in
         primary-interface = "vlan20";
         # /data is symlinked to the state dir; /updates (cwd-relative default) is read-only in the sandbox
         ota-provider-dir = "/data/updates";
+        # Home Assistant connects over loopback, browsers via Traefik.
+        listen-address = "127.0.0.1";
       };
     };
     home-assistant = {

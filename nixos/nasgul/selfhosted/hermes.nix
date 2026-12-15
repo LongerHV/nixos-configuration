@@ -61,6 +61,38 @@ in
     };
   };
 
+  # Rootless podman (pasta) opens the sandbox's connections as host sockets of
+  # the hermes user, so every service on a host address (LAN, nebula, docker
+  # bridges) is reachable from the sandbox. Allow only DNS and Traefik there.
+  # Loopback stays open: the gateway itself uses tuwunel and the HA MCP server
+  # on 127.0.0.1, and pasta does not map the sandbox to host loopback.
+  networking.nftables.tables.hermes-sandbox = {
+    family = "inet";
+    content = ''
+      chain output {
+        # Ahead of Docker's nat output chain (dstnat, -100), which rewrites
+        # connections to published ports (e.g. 0.0.0.0:9999) to container IPs
+        # that are no longer local.
+        type filter hook output priority -200; policy accept;
+        meta skuid ${toString hermesUid} jump sandbox
+      }
+      chain sandbox {
+        fib daddr type local jump host_addr
+        # Docker bridge networks: containers are reachable by IP from the host.
+        ip daddr 172.16.0.0/12 meta l4proto tcp reject with tcp reset
+        ip daddr 172.16.0.0/12 reject
+      }
+      chain host_addr {
+        ip daddr 127.0.0.0/8 accept
+        ip6 daddr ::1 accept
+        meta l4proto { tcp, udp } th dport 53 accept
+        tcp dport { 80, 443 } accept
+        meta l4proto tcp reject with tcp reset
+        reject
+      }
+    '';
+  };
+
   # The module writes config.yaml during activation, and the unit itself does
   # not change with the settings, so a settings-only change would never
   # restart the gateway (which reads e.g. the webapp block only at start).
