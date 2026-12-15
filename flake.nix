@@ -72,7 +72,12 @@
         agenix.overlays.default
         nixgl.overlays.default
         (final: prev: {
-          unstable = nixpkgs-unstable.legacyPackages.${prev.system};
+          # Imported rather than legacyPackages so it inherits the host's
+          # nixpkgs config (allowUnfree etc.).
+          unstable = import nixpkgs-unstable {
+            inherit (prev.stdenv.hostPlatform) system;
+            inherit (prev) config;
+          };
         })
         defaultOverlay
       ];

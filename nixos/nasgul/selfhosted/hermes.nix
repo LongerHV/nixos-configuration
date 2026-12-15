@@ -83,7 +83,10 @@ in
       # the E2EE identity stable across restarts.
       secrets.hermes_matrix_env.path
     ];
-    extraPackages = [ pkgs.podman ];
+    # The module puts these on the gateway PATH and in the hermes user's
+    # profile. Note that terminal commands run in the podman sandbox, which
+    # does not see host packages.
+    extraPackages = with pkgs; [ podman gh unstable.claude-code ];
     environment = {
       # CONTAINER_HOST makes podman default to --remote.
       CONTAINER_HOST = podmanSocket;
