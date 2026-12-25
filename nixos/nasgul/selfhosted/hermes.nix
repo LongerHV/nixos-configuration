@@ -11,6 +11,32 @@ let
   webappPort = 9119;
   webappUrl = "https://hermes.${domain}";
   matrixServer = config.services.matrix-tuwunel.settings.global.server_name;
+
+  # Plugins live in subdirectories of one repo, each reviewed at its own commit.
+  # Keep revs in sync with plugin-catalog/<name>.yaml of the hermes-agent tag.
+  officialPlugin = { name, rev, hash }:
+    let
+      src = pkgs.fetchFromGitHub {
+        owner = "NousResearch";
+        repo = "hermes-official-plugins";
+        inherit rev hash;
+      };
+    in
+    pkgs.runCommandLocal name { } "cp -r ${src}/${name} $out";
+  # The "Model routes" delegation backend (model_map).
+  advancedDelegation = officialPlugin {
+    name = "advanced-delegation";
+    rev = "610da681bc9d1ce86b7ce600ace33d3e614d09c9";
+    hash = "sha256-Jdq7RHXyyBrXOdItVBLtXYbY/okv5hKpddZA2h1Yf8k=";
+  };
+  # Model provider on a Claude subscription, through the claude CLI from
+  # extraPackages. Needs a one-time `claude auth login` as the hermes user.
+  # Model providers load without a plugins.enabled entry.
+  claudeSubscription = officialPlugin {
+    name = "claude-subscription-directsdk";
+    rev = "6620f7ca295d86cc622e9dc4d5817fd5a695297f";
+    hash = "sha256-YxZ5+TSOeLy4JCdPPpwNwBQBLB2+WevKd8fXcjsXc7E=";
+  };
 in
 {
   imports = [ inputs.hermes-agent.nixosModules.default ];
@@ -97,8 +123,19 @@ in
   # not change with the settings, so a settings-only change would never
   # restart the gateway (which reads e.g. the webapp block only at start).
   systemd.services.hermes-agent.restartTriggers = [
-    (builtins.toJSON { inherit (config.services.hermes-agent) settings mcpServers; })
+    (builtins.toJSON { inherit (config.services.hermes-agent) settings mcpServers extraPlugins; })
   ];
+
+  # extraPlugins symlinks into the store, but Hermes stages provider plugins by
+  # copying them with their modes and renaming the copy, which fails on a
+  # read-only directory. Install a writable copy instead, until a release has
+  # the fix: https://github.com/NousResearch/hermes-agent/pull/160409
+  systemd.services.hermes-agent.preStart = ''
+    plugin=/var/lib/hermes/.hermes/plugins/claude-subscription-directsdk
+    rm -rf "$plugin"
+    mkdir -p "$(dirname "$plugin")"
+    cp -r --no-preserve=mode ${claudeSubscription} "$plugin"
+  '';
 
   services.hermes-agent = {
     enable = true;
@@ -119,6 +156,7 @@ in
     # profile. Note that terminal commands run in the podman sandbox, which
     # does not see host packages.
     extraPackages = with pkgs; [ podman gh unstable.claude-code ];
+    extraPlugins = [ advancedDelegation ];
     environment = {
       # CONTAINER_HOST makes podman default to --remote.
       CONTAINER_HOST = podmanSocket;
@@ -137,6 +175,41 @@ in
         # OPENROUTER_API_KEY comes from hermes_env.
         provider = "openrouter";
         default = "z-ai/glm-5.3-flash";
+      };
+      # Replaces the whole list in config.yaml on every activation, so plugins
+      # enabled from the UI must be added here too.
+      plugins.enabled = [ "advanced-delegation" ];
+      # "Model routes": the agent picks one of these for each subagent, seeing
+      # only names and descriptions. Ordered cheapest first, which the plugin's
+      # model-routing skill relies on.
+      delegation = {
+        backend = "model_map";
+        backends.model_map = {
+          default = "fast";
+          options = [
+            {
+              name = "fast";
+              description = "Cheap and quick";
+              provider = "openrouter";
+              model = "z-ai/glm-5.3-flash";
+            }
+            {
+              name = "balanced";
+              description = "Mid-priced";
+              provider = "claude-subscription-directsdk-experimental";
+              model = "claude-sonnet-5-5";
+            }
+            {
+              name = "deep";
+              description = "Slow and careful";
+              # On the Claude subscription: uses plan limits, not OpenRouter credit.
+              provider = "claude-subscription-directsdk-experimental";
+              # Newest Opus that the pinned plugin and claude-code 2.1.332 know.
+              model = "claude-opus-5-5";
+              reasoning_effort = "high";
+            }
+          ];
+        };
       };
       terminal = {
         backend = "docker";
