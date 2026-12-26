@@ -37,6 +37,23 @@ let
     rev = "6620f7ca295d86cc622e9dc4d5817fd5a695297f";
     hash = "sha256-YxZ5+TSOeLy4JCdPPpwNwBQBLB2+WevKd8fXcjsXc7E=";
   };
+  # Skills plus a hook that injects the using-superpowers bootstrap into the
+  # first turn of each session. The repo keeps its manifest in .hermes-plugin/;
+  # extraPlugins needs it at the root, a layout the plugin also supports.
+  superpowers =
+    let
+      src = pkgs.fetchFromGitHub {
+        owner = "obra";
+        repo = "superpowers";
+        rev = "522986dabe61efd8bee711a6ffe30df679cf6195"; # v7.1.0
+        hash = "sha256-uAzQlxQtuWLyT1XQqm/NOSzkT5TXpQgWLH+tUWMiXSM=";
+      };
+    in
+    pkgs.runCommandLocal "superpowers" { } ''
+      mkdir $out
+      cp ${src}/.hermes-plugin/{plugin.yaml,__init__.py} ${src}/LICENSE $out
+      cp -r ${src}/skills $out
+    '';
 in
 {
   imports = [ inputs.hermes-agent.nixosModules.default ];
@@ -156,7 +173,7 @@ in
     # profile. Note that terminal commands run in the podman sandbox, which
     # does not see host packages.
     extraPackages = with pkgs; [ podman gh unstable.claude-code ];
-    extraPlugins = [ advancedDelegation ];
+    extraPlugins = [ advancedDelegation superpowers ];
     environment = {
       # CONTAINER_HOST makes podman default to --remote.
       CONTAINER_HOST = podmanSocket;
@@ -178,7 +195,7 @@ in
       };
       # Replaces the whole list in config.yaml on every activation, so plugins
       # enabled from the UI must be added here too.
-      plugins.enabled = [ "advanced-delegation" ];
+      plugins.enabled = [ "advanced-delegation" "superpowers" ];
       # "Model routes": the agent picks one of these for each subagent, seeing
       # only names and descriptions. Ordered cheapest first, which the plugin's
       # model-routing skill relies on.
@@ -222,6 +239,10 @@ in
         container_cpu = 4;
         container_memory = 8192;
         docker_forward_env = [ "GITHUB_TOKEN" "GITHUB_TOKEN_LOOM" ];
+        # Hermes does not mount plugin skills into the sandbox. Use the same path
+        # there, so the skill paths given to the agent resolve to the companion
+        # files and scripts.
+        docker_volumes = [ "${superpowers}:${superpowers}:ro" ];
       };
       # The gateway serves the Webapp (the browser version of Hermes Desktop);
       # the standalone `hermes dashboard` backend is deprecated.
