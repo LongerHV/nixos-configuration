@@ -221,6 +221,7 @@ in
         docker_persist_across_processes = true;
         container_cpu = 4;
         container_memory = 8192;
+        docker_forward_env = [ "GITHUB_TOKEN" "GITHUB_TOKEN_LOOM" ];
       };
       # The gateway serves the Webapp (the browser version of Hermes Desktop);
       # the standalone `hermes dashboard` backend is deprecated.
